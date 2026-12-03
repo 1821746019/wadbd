@@ -25,7 +25,7 @@ https://t.me/tr1ple_fault
         <div id="infoDialog" class="dialog-overlay" style="display: none;">
     <div class="dialog-content">
         <h3>WADBD</h3>
-        <p>WADBD controls Android's native TLS Wireless debugging. Android assigns the port and manages pairing and network approval. Boot activation is optional.</p>
+        <p>WADBD forwards TCP port 5555 on Wi-Fi to Android's native TLS Wireless debugging. Android manages the encrypted session, pairing, and network approval. Boot activation is optional.</p>
         <p><strong>Version:</strong> 
     <span id="wadbdVersion" class="version-value" onclick="openLink('https://github.com/1821746019/wadbd')">Loading...</span>
 </p>
@@ -66,7 +66,7 @@ https://t.me/tr1ple_fault
                         </label>
                     </div>
                     <div class="setting-item">
-                        <span>Wireless debugging (TLS)</span>
+                        <span>Wireless debugging (TLS :5555)</span>
                         <label class="toggle-switch">
                             <input type="checkbox" id="wirelessToggle">
                             <span class="toggle-slider"></span>
@@ -90,8 +90,7 @@ https://t.me/tr1ple_fault
             <div class="card">
                 <h2>Connection Guide</h2>
                 <div class="connection-info" id="connectionInfo">
-                    Pair in Android's Developer options → Wireless debugging. Then use
-                    <code>adb mdns services</code> or connect to the IP and port shown in Android.
+                    Pair using Android's Developer options → Wireless debugging. Once the fixed TLS endpoint is active, use <code>adb connect PHONE_IP:5555</code>.
                 </div>
             </div>
             <div class="card">

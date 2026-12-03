@@ -4,6 +4,9 @@
 # Use Android's Wireless debugging service; never modify its trust store.
 MODULE_DIR=${WADBD_MODULE_DIR:-/data/adb/modules/wadbd}
 BOOT_FLAG=$MODULE_DIR/tls-on-boot
+RELAY_FLAG=$MODULE_DIR/.relay-enabled
+RELAY=$MODULE_DIR/bin/wadbd-relay
+FIXED_PORT=5555
 
 fail() {
     printf '%s\n' "$*" >&2
@@ -12,7 +15,7 @@ fail() {
 
 usage() {
     printf 'Usage: wadbd {on|off|status|status --machine|enable-on-boot|disable-on-boot}\n' >&2
-    printf 'Wireless debugging uses native TLS and an Android-assigned port.\n' >&2
+    printf 'Wireless debugging uses native TLS at a fixed Wi-Fi IPv4 port: %s.\n' "$FIXED_PORT" >&2
     exit 2
 }
 
@@ -39,13 +42,22 @@ get_tls_port() {
     printf '%s\n' "$port"
 }
 
-read_status() {
-    tls_port=$(get_tls_port) || tls_port=''
+get_legacy_port() {
     legacy_port=$(getprop service.adb.tcp.port)
     if [ -z "$legacy_port" ]; then
         legacy_port=$(getprop persist.adb.tcp.port)
     fi
-    is_port "$legacy_port" || legacy_port=''
+    is_port "$legacy_port" || return 1
+    printf '%s\n' "$legacy_port"
+}
+
+read_status() {
+    tls_port=$(get_tls_port) || tls_port=''
+    legacy_port=$(get_legacy_port) || legacy_port=''
+    endpoint=''
+    if [ -n "$tls_port" ] && [ "$legacy_port" != "$FIXED_PORT" ] && [ -f "$RELAY_FLAG" ]; then
+        endpoint=$("$RELAY" status "$MODULE_DIR" 2>/dev/null) || endpoint=''
+    fi
     boot=off
     [ ! -f "$BOOT_FLAG" ] || boot=on
 }
@@ -53,14 +65,18 @@ read_status() {
 show_status() {
     read_status
     if [ "$1" = --machine ]; then
-        printf 'tls_port=%s\nlegacy_port=%s\nboot=%s\n' "$tls_port" "$legacy_port" "$boot"
+        printf 'tls_port=%s\nlegacy_port=%s\nboot=%s\nendpoint=%s\n' "$tls_port" "$legacy_port" "$boot" "$endpoint"
         return
     fi
     if [ -n "$tls_port" ]; then
         printf 'TLS wireless ADB is listening on port %s.\n' "$tls_port"
-        printf 'Use adb mdns services or the address in Android Wireless debugging.\n'
     else
         printf 'No active Android TLS wireless ADB listener.\n'
+    fi
+    if [ -n "$endpoint" ]; then
+        printf 'Fixed TLS endpoint: adb connect %s\n' "$endpoint"
+    else
+        printf 'Fixed TLS endpoint is not active.\n'
     fi
     if [ -n "$legacy_port" ]; then
         printf 'Warning: an independent legacy TCP ADB port is configured (%s); it is not encrypted.\n' "$legacy_port"
@@ -68,8 +84,7 @@ show_status() {
     printf 'TLS on boot: %s\n' "$boot"
 }
 
-enable_tls() {
-    require_secure_adb
+enable_native_tls() {
     if port=$(get_tls_port); then
         printf 'TLS wireless ADB is listening on port %s.\n' "$port"
         return
@@ -88,13 +103,35 @@ enable_tls() {
     fail 'No TLS listener yet. Open Android Wireless debugging and approve this Wi-Fi network if prompted. No legacy fallback was enabled.'
 }
 
+enable_fixed_tls() {
+    require_secure_adb
+    [ -x "$RELAY" ] || fail 'The module relay binary is missing or not executable.'
+    if [ "$(get_legacy_port)" = "$FIXED_PORT" ]; then
+        fail 'Port 5555 is configured for legacy plaintext ADB. Turn it off in the old app (including its boot option), or use USB to switch transports.'
+    fi
+    enable_native_tls || return 1
+    (umask 077; : > "$RELAY_FLAG") || fail 'Could not enable the TLS relay.'
+    if ! "$RELAY" status "$MODULE_DIR" >/dev/null 2>&1; then
+        (umask 077; exec nohup "$RELAY" serve "$MODULE_DIR" </dev/null >> "$MODULE_DIR/relay.log" 2>&1) &
+    fi
+    for attempt in 1 2 3 4 5; do
+        if endpoint=$("$RELAY" status "$MODULE_DIR" 2>/dev/null); then
+            printf 'Fixed TLS endpoint: adb connect %s\n' "$endpoint"
+            return
+        fi
+        sleep 1
+    done
+    rm -f "$RELAY_FLAG"
+    fail 'Fixed port 5555 did not open. Check relay.log and whether another listener owns the port. No plaintext fallback.'
+}
+
 run_on_boot() {
     require_secure_adb
-    # Bound the wait: no resident daemon, and Wi-Fi might never come up.
+    # Do not launch the relay until Android and Wi-Fi are ready.
     remaining=60
     while [ "$remaining" -gt 0 ] && [ -f "$BOOT_FLAG" ] && [ ! -e "$MODULE_DIR/disable" ] && [ ! -e "$MODULE_DIR/remove" ]; do
         if [ "$(getprop sys.boot_completed)" = 1 ] && wifi_connected; then
-            enable_tls
+            enable_fixed_tls
             return
         fi
         sleep 2
@@ -108,14 +145,17 @@ run_on_boot() {
 [ "$(id -u)" = 0 ] || fail 'Run wadbd as root.'
 
 case "$1" in
-    on) enable_tls ;;
-    off) settings put global adb_wifi_enabled 0 || fail 'Android rejected the wireless debugging setting.' ;;
+    on) enable_fixed_tls ;;
+    off)
+        rm -f "$RELAY_FLAG" || fail 'Could not disable the TLS relay.'
+        settings put global adb_wifi_enabled 0 || fail 'Android rejected the wireless debugging setting.'
+        ;;
     status) show_status "${2:-}" ;;
     enable-on-boot)
         require_secure_adb
         [ -f "$MODULE_DIR/service.sh" ] || fail 'Install and reboot into the WADBD TLS module first.'
         (umask 077; : > "$BOOT_FLAG") || fail 'Could not save boot policy.'
-        printf 'TLS wireless ADB will be requested at boot. This does not change the current session.\n'
+        printf 'Fixed TLS port 5555 will be requested at boot. This does not change the current session.\n'
         ;;
     disable-on-boot)
         rm -f "$BOOT_FLAG" || fail 'Could not remove boot policy.'

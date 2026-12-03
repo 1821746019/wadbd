@@ -1,33 +1,33 @@
-# Wireless ADB Controller — TLS fork
+# Wireless ADB Controller — fixed-port TLS fork
 
-This fork of [rhythmcache's Wireless ADB Controller](https://github.com/Magisk-Modules-Alt-Repo/wadbd) controls Android 11+'s **native, authenticated TLS Wireless debugging**. It never opens a plaintext ADB port or edits Android's trusted networks or ADB keys. Android chooses the port; `5555` is not the TLS default.
+Use **`adb connect PHONE_IP:5555`** with Android's native, authenticated Wireless debugging on Android 11+ (ARM64). The relay binds the Wi-Fi IPv4 address, forwards only to the native TLS listener on the same phone, and passes the ADB TLS negotiation through unchanged. It rejects the legacy ADB `AUTH`/`CNXN` response before sending it back to the computer. The relay does not terminate TLS, manage keys or approve networks.
 
 ## Install and connect
 
-1. Download the module ZIP from [Releases](https://github.com/1821746019/wadbd/releases) and install it through KernelSU, Magisk, or APatch. Reboot to load the module. If migrating, disable the old Wireless ADB app's TCP mode and its boot option; a separate app can still enable plaintext ADB independently of this module.
-2. On Android, open **Developer options → Wireless debugging** and approve your trusted Wi-Fi network if prompted. Pair your computer using the pairing code (or Android Studio's QR flow). The pairing port is not the connection port.
-3. Run `adb mdns services` on the computer to look for `_adb-tls-connect._tcp`. After pairing, ADB can auto-connect when discovery works. Otherwise, use `adb connect` with the **IP address & Port** from the main Wireless debugging screen, not the pairing dialog.
+1. **Before changing your current connection**, open **Developer options → Wireless debugging**. On the phone, approve the trusted Wi-Fi network if prompted and pair the computer using the pairing code or Android Studio's QR flow. Verify a connection to the dynamic endpoint shown on the main screen, or keep a USB connection available. The pairing port is not the connection port.
+2. If an old Wireless ADB app or module is using plaintext `5555`, turn off its boot setting **and** its active plaintext listener. The TLS module will not take over an occupied port or modify an unrelated ADB transport.
+3. Install the ARM64 ZIP from [Releases](https://github.com/1821746019/wadbd/releases) through KernelSU, Magisk or APatch, then reboot to load it.
+4. Open the module's WebUI and enable **Wireless debugging (TLS :5555)**, or run `wadbd on` in a root phone shell. When `wadbd status` reports `Fixed TLS endpoint`, run:
 
-## Control
+   ```sh
+   adb connect PHONE_IP:5555
+   adb devices -l
+   ```
 
-In your module manager's WebUI, use **Wireless debugging (TLS)** and **Enable on Boot**. Or from a root phone shell:
+   Keep the pairing done in step 1. The relay follows changes to the phone's Wi-Fi IPv4 address and native TLS port. It only uses port 5555 as the front door; Android's own dynamic listener remains separate. No plaintext fallback is provided. If a separate app opens `5555`, a successful TCP connect on its own does not prove TLS; check the module status and disable the app.
 
-| Command | Behavior |
-| --- | --- |
-| `wadbd on` | Requests Android's TLS mode; reports success when Android publishes the active port. |
-| `wadbd off` | Turns off the native Wireless debugging setting without changing USB debugging or independent legacy TCP ADB. |
-| `wadbd status` | Reports the TLS port, any independently configured legacy TCP port, and this module's boot policy. |
-| `wadbd enable-on-boot` | Opts in to requesting TLS mode after Android boots and Wi-Fi is connected. Does not turn on the current session. |
-| `wadbd disable-on-boot` | Stops this module from requesting TLS at the next boot. Use `wadbd off` too if you want to switch off Android Wireless debugging itself. |
+## Start on boot
 
-**TLS is the only transport this fork opens; boot activation is opt-in**. The boot job waits up to two minutes for boot completion and Wi-Fi, then attempts native activation once and exits. On a new Wi-Fi network, Android can still require approval. If Wi-Fi connects after the wait, use `wadbd on` or the system switch. Pairing records remain managed by Android; no custom port, automatic trust, or key import is provided.
+Use WebUI **Enable on Boot (TLS)** or `wadbd enable-on-boot` to opt in. The module waits up to two minutes for boot completion and Wi-Fi, then requests native activation once. Android can still require approval on a new Wi-Fi network. If no native TLS listener starts, the module does not open `5555`; use the system switch and then `wadbd on`. Use `wadbd disable-on-boot` to remove the module's boot preference and `wadbd off` to close its relay and turn off Android Wireless debugging. This does not stop USB ADB or unrelated legacy TCP ADB. Android may remember its own wireless setting independently.
+
+`wadbd status` distinguishes the fixed endpoint, native dynamic port, and any independent legacy port. `relay.log` in the module directory records relay setup errors. This pre-release is scoped to Wi-Fi IPv4; use a router DHCP reservation if you also need the phone IP to stay fixed. Do not forward the port to the public Internet.
 
 ## Upgrading and removing
 
-The original module ID (`wadbd`) is retained, so this replaces an installed upstream module rather than running alongside it. The old generated fixed-port service is replaced by the bundled TLS-only service; **set the boot preference again** after switching. This fork does not use the upstream update feed. Disable the boot preference and run `wadbd off` before uninstalling if you also want Android's Wireless debugging turned off. Uninstall alone does not reset Android's settings or remove pairing records.
+The original module ID (`wadbd`) is retained. The previous fixed-port plaintext boot script is replaced, so set the boot preference again. This fork does not follow the upstream update feed. Before uninstalling, use `wadbd off` if you also want Android Wireless debugging turned off. The module does not delete pairing records.
 
 ## Development
 
-Run `sh tests/test-wadbd.sh` and `node --test tests/test-webui.cjs`. The shell tests exercise the real CLI and boot entrypoint against simulated Android commands. Build an installable module ZIP from a committed tree with `sh scripts/package.sh HEAD <output.zip>`.
+Run `go test ./...`, `sh tests/test-wadbd.sh` and `node --test tests/test-webui.cjs`. The Go tests exercise actual TLS handshakes between separate test endpoints, including a rejected unpaired client and a rejected plaintext ADB response. The shell tests use simulated Android commands. Build the ZIP from a committed tree using Go 1.22+, Python 3, and `sh scripts/package.sh HEAD <output.zip>`.
 
-Implementation reference: [AOSP ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md). Original authorship and license are retained; see [LICENSE](LICENSE).
+References: [AOSP ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md), [upstream Wireless ADB Controller](https://github.com/Magisk-Modules-Alt-Repo/wadbd). Original authorship and license are retained; see [LICENSE](LICENSE).

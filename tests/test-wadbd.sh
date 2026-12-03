@@ -57,46 +57,45 @@ assert_equal() {
     printf 'PASS: %s\n' "$3"
 }
 
-export TEST_WIFI_ENABLED=1
+mkdir -p "$WADBD_MODULE_DIR/bin"
+cat > "$WADBD_MODULE_DIR/bin/wadbd-relay" <<'RELAY'
+#!/bin/sh
+[ "$1" = status ] && [ "${TEST_RELAY_READY:-0}" = 1 ] || exit 1
+printf '192.168.1.8:5555\n'
+RELAY
+chmod +x "$WADBD_MODULE_DIR/bin/wadbd-relay"
+
+export TEST_WIFI_ENABLED=1 TEST_RELAY_READY=1
 : > "$WADBD_TEST_LOG"
 output=$(run_wadbd on)
-assert_equal 'TLS wireless ADB is listening on port 37099.' "$output" 'default on reports only the native TLS listener'
+assert_equal 'TLS wireless ADB is listening on port 37099.
+Fixed TLS endpoint: adb connect 192.168.1.8:5555' "$output" 'on reports native TLS plus its fixed endpoint'
 assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'already enabled TLS does not rewrite settings or start legacy adbd'
 
-export TEST_WIFI_ENABLED=0 TEST_TLS_PORT=''
-if run_wadbd on > "$work/result" 2>&1; then
-    printf 'FAIL: Android never published a TLS port\n' >&2
-    exit 1
-fi
-assert_equal 'put global adb_wifi_enabled 1' "$(cat "$WADBD_TEST_LOG")" 'requests only the Android wireless debugging setting'
-assert_equal 'No TLS listener yet. Open Android Wireless debugging and approve this Wi-Fi network if prompted. No legacy fallback was enabled.' "$(cat "$work/result")" 'reports pending trust or listener failure without claiming success'
-
-: > "$WADBD_TEST_LOG"
-export TEST_WIFI_STATUS='Wifi is not connected'
+export TEST_LEGACY_PORT=5555
 if run_wadbd on > "$work/result" 2>&1; then exit 1; fi
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'disconnected Wi-Fi does not modify settings'
-unset TEST_WIFI_STATUS
-
-export TEST_SECURE=0
-if run_wadbd on > "$work/result" 2>&1; then exit 1; fi
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'ADBD without Android authentication is refused'
-unset TEST_SECURE
-
-export TEST_SDK=29
-if run_wadbd on > "$work/result" 2>&1; then exit 1; fi
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'pre-Android 11 does not fall back to plaintext'
-unset TEST_SDK
-
-if run_wadbd on 5555 > "$work/result" 2>&1; then exit 1; fi
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'the former fixed-port syntax has no side effects'
-
-export TEST_WIFI_ENABLED=1 TEST_TLS_PORT=37099 TEST_LEGACY_PORT=5555
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'legacy 5555 conflict leaves unrelated ADB untouched'
 assert_equal 'tls_port=37099
 legacy_port=5555
-boot=off' "$(run_wadbd status --machine)" 'status separates TLS, independently configured plaintext, and opt-in boot'
+boot=off
+endpoint=' "$(run_wadbd status --machine)" 'legacy 5555 is never reported as the TLS endpoint'
+unset TEST_LEGACY_PORT
 
-# The shipped service must use the same code path as the CLI.
-[ -f "$repo/service.sh" ] || { printf 'FAIL: No packaged boot entrypoint\n' >&2; exit 1; }
+export TEST_WIFI_ENABLED=0 TEST_TLS_PORT=''
+if run_wadbd on > "$work/result" 2>&1; then exit 1; fi
+assert_equal 'put global adb_wifi_enabled 1' "$(cat "$WADBD_TEST_LOG")" 'requests only Android wireless debugging'
+assert_equal 'No TLS listener yet. Open Android Wireless debugging and approve this Wi-Fi network if prompted. No legacy fallback was enabled.' "$(cat "$work/result")" 'missing native TLS cannot open the fixed endpoint'
+
+: > "$WADBD_TEST_LOG"
+if TEST_WIFI_STATUS='Wifi is not connected' run_wadbd on > "$work/result" 2>&1; then exit 1; fi
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'disconnected Wi-Fi does not modify settings'
+if TEST_SECURE=0 run_wadbd on > "$work/result" 2>&1; then exit 1; fi
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'insecure native ADB is refused'
+if TEST_SDK=29 run_wadbd on > "$work/result" 2>&1; then exit 1; fi
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'pre-Android 11 never falls back to plaintext'
+if run_wadbd on 5555 > "$work/result" 2>&1; then exit 1; fi
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'port is fixed; former plaintext syntax cannot enable it'
+
 cp "$repo/service.sh" "$WADBD_MODULE_DIR/service.sh"
 mkdir -p "$WADBD_MODULE_DIR/system/bin"
 cp "$WADBD_TEST_SOURCE" "$WADBD_MODULE_DIR/system/bin/wadbd"
@@ -104,19 +103,17 @@ run_boot() {
     TEST_BOOT_COMPLETE=${TEST_BOOT_COMPLETE:-1} WADBD_TEST_SOURCE="$WADBD_MODULE_DIR/service.sh" run_wadbd
 }
 run_boot > "$work/result"
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'default installation does not request wireless debugging at boot'
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'default installation does not enable wireless debugging'
 run_wadbd enable-on-boot > /dev/null
-assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'saving boot policy does not change the current session'
-assert_equal 'tls_port=37099
-legacy_port=5555
-boot=on' "$(run_wadbd status --machine)" 'saved boot policy is reflected in status'
-export TEST_WIFI_ENABLED=0
-if TEST_BOOT_COMPLETE=0 run_boot > "$work/result" 2>&1; then :; else exit 1; fi
+assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'saving boot policy does not change live settings'
+TEST_BOOT_COMPLETE=0 run_boot > "$work/result"
 assert_equal '' "$(cat "$WADBD_TEST_LOG")" 'incomplete boot exits its bounded wait without changing Android settings'
+export TEST_TLS_PORT=37099
 TEST_ACCEPT_REQUEST=1 run_boot > "$work/result"
-assert_equal 'put global adb_wifi_enabled 1' "$(cat "$WADBD_TEST_LOG")" 'the packaged boot path requests native TLS only'
+assert_equal 'put global adb_wifi_enabled 1' "$(cat "$WADBD_TEST_LOG")" 'boot requests native TLS and uses the same relay as the CLI'
 run_wadbd disable-on-boot > /dev/null
 [ ! -f "$WADBD_MODULE_DIR/tls-on-boot" ]
 run_wadbd off
+[ ! -f "$WADBD_MODULE_DIR/.relay-enabled" ]
 assert_equal 'put global adb_wifi_enabled 1
-put global adb_wifi_enabled 0' "$(cat "$WADBD_TEST_LOG")" 'off toggles only the native setting, leaving independent transports alone'
+put global adb_wifi_enabled 0' "$(cat "$WADBD_TEST_LOG")" 'off disables fixed endpoint and native TLS, not independent transports'

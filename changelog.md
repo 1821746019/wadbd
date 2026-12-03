@@ -1,3 +1,8 @@
+# v5.1.0-tls.1
+
+- Provide a fixed Wi-Fi IPv4 entrypoint at port 5555 on ARM64. Android still terminates TLS and authenticates the host.
+- Refuse a legacy ADB response rather than forwarding it. Leave conflicts with independent plaintext listeners untouched and report them.
+
 # v5.0.0-tls.1
 
 - Use Android's native, authenticated TLS Wireless debugging for CLI, WebUI, and optional boot activation. No plaintext fallback.

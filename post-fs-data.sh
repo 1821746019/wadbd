@@ -2,6 +2,7 @@ DIR="${0%/*}"
 required_files="
 module.prop
 service.sh
+bin/wadbd-relay
 uninstall.sh
 system/bin/wadbd
 webroot/index.html

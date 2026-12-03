@@ -1,6 +1,6 @@
 id=wadbd
 name=Wireless ADB Controller (TLS)
-version=5.0.0-tls.1
-versionCode=12
+version=5.1.0-tls.1
+versionCode=13
 author=rhythmcache
-description=Control Android's native TLS Wireless debugging, with optional boot activation. Never enables legacy TCP ADB.
+description=Native Android Wireless debugging over a fixed Wi-Fi IPv4 port 5555. No plaintext fallback. Optional boot activation.

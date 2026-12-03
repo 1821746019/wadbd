@@ -40,7 +40,7 @@ function createWebUI(commandResults) {
     return { calls, get: id => document.getElementById(id), refresh: () => vm.runInContext('updateStatus()', context) };
 }
 
-const status = [0, 'tls_port=42016\nlegacy_port=5555\nboot=off', ''];
+const status = [0, 'tls_port=42016\nlegacy_port=7777\nboot=off\nendpoint=192.168.1.8:5555', ''];
 
 test('status labels the dynamic TLS and legacy ports separately', async () => {
     const ui = createWebUI({ 'settings get global adb_enabled': [0, '1', ''], [`${cli} status --machine`]: status });
@@ -48,7 +48,8 @@ test('status labels the dynamic TLS and legacy ports separately', async () => {
     assert.equal(ui.get('wirelessToggle').checked, true);
     assert.equal(ui.get('bootToggle').checked, false);
     assert.match(ui.get('statusOutput').textContent, /TLS listener: port 42016/);
-    assert.match(ui.get('statusOutput').textContent, /plaintext TCP ADB is configured on port 5555/);
+    assert.match(ui.get('statusOutput').textContent, /adb connect 192\.168\.1\.8:5555/);
+    assert.match(ui.get('statusOutput').textContent, /plaintext TCP ADB is configured on port 7777/);
 });
 
 test('wireless switch uses native CLI and exposes an Android rejection', async () => {

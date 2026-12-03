@@ -2,7 +2,9 @@
 # https://github.com/rhythmcache
 [ "$(getprop ro.build.version.sdk)" -ge 30 ] || abort "Android 11 or later is required."
 [ "$(getprop ro.adb.secure)" = 1 ] || abort "Authenticated Android ADB is required."
-ui_print "- Uses Android Wireless debugging (TLS); no fixed TCP port."
+[ "$(getprop ro.product.cpu.abi)" = arm64-v8a ] || abort "This build requires Android arm64."
+[ -f "$MODPATH/bin/wadbd-relay" ] || abort "The TLS relay binary is missing."
+ui_print "- Uses Android Wireless debugging (TLS) on Wi-Fi IPv4 port 5555."
 ui_print "- After reboot, approve your Wi-Fi in Android and pair in Developer options."
 [ ! -z "$MMRL" ] && ui_print "- Installing in MMRL"
 if [ "$APATCH" ]; then
@@ -32,4 +34,5 @@ ui_print "- Android Version: $(getprop ro.build.version.release)"
 ui_print "- Security Patch: $(getprop ro.build.version.security_patch)"
 ui_print "- Checking installation environment..."
 set_perm_recursive "$MODPATH/system" 0 0 0755 0755
+set_perm "$MODPATH/bin/wadbd-relay" 0 0 0755
 ui_print "- Installation Completed!"

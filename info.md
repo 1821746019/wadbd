@@ -1,3 +1,3 @@
 # Wireless ADB Controller (TLS)
 
-This module uses Android's native Wireless debugging, not legacy TCP ADB. Android controls network approval, computer pairing and the dynamic TLS port. See the [usage and migration guide](https://github.com/1821746019/wadbd#readme).
+Connect to `PHONE_IP:5555` on Wi-Fi after pairing with Android's native Wireless debugging. Android manages the encrypted connection; port 5555 never falls back to plaintext. See the [usage and migration guide](https://github.com/1821746019/wadbd#readme).
