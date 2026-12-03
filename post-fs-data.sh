@@ -1,6 +1,7 @@
 DIR="${0%/*}"
 required_files="
 module.prop
+service.sh
 uninstall.sh
 system/bin/wadbd
 webroot/index.html

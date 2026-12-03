@@ -1,12 +1,9 @@
 # This file is part of WADBD
 # https://github.com/rhythmcache
-ui_print "- Checking USB debugging status..."
-if getprop persist.sys.usb.config | grep -q "adb"; then
-    ui_print "- USB debugging is enabled."
-else
-    ui_print "- USB debugging is NOT enabled."
-    ui_print "- Warning: USB debugging needs to be enabled for the module to work properly."
-fi
+[ "$(getprop ro.build.version.sdk)" -ge 30 ] || abort "Android 11 or later is required."
+[ "$(getprop ro.adb.secure)" = 1 ] || abort "Authenticated Android ADB is required."
+ui_print "- Uses Android Wireless debugging (TLS); no fixed TCP port."
+ui_print "- After reboot, approve your Wi-Fi in Android and pair in Developer options."
 [ ! -z "$MMRL" ] && ui_print "- Installing in MMRL"
 if [ "$APATCH" ]; then
     ui_print "- APatch: $APATCH_VER │ $APATCH_VER_CODE"

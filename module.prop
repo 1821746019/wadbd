@@ -1,7 +1,6 @@
 id=wadbd
-name=WirelessADBD-Controller
-version=4.3
-versionCode=6
+name=Wireless ADB Controller (TLS)
+version=5.0.0-tls.1
+versionCode=12
 author=rhythmcache
-description=A Wireless ADB Controller
-updateJson=https://raw.githubusercontent.com/Magisk-Modules-Alt-Repo/wadbd/main/updateJson
+description=Control Android's native TLS Wireless debugging, with optional boot activation. Never enables legacy TCP ADB.

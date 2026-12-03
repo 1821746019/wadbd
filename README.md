@@ -1,98 +1,33 @@
-# Wireless ADB Controller  
-A simple Magisk module to control wireless ADB daemon. It allows you to start wireless ADBD in current session, start automatically on boot, set custom ports, and manage ADB keys (backup/restore/import). It supports KernelSU WebUI as well.
+# Wireless ADB Controller — TLS fork
 
-![GitHub all releases](https://img.shields.io/github/downloads/Magisk-Modules-Alt-Repo/wadbd/total?style=for-the-badge)
+This fork of [rhythmcache's Wireless ADB Controller](https://github.com/Magisk-Modules-Alt-Repo/wadbd) controls Android 11+'s **native, authenticated TLS Wireless debugging**. It never opens a plaintext ADB port or edits Android's trusted networks or ADB keys. Android chooses the port; `5555` is not the TLS default.
 
-![Last Updated](https://img.shields.io/badge/Updated-2024--12--27-blue)
+## Install and connect
 
-## How to Use  
-1. Install the module via **Magisk**, **KernelSU**, or **Apatch**.  
-2. Reboot your device.  
-3. Open **Termux** or a terminal emulator and run the following command as `su`.
+1. Download the module ZIP from [Releases](https://github.com/1821746019/wadbd/releases) and install it through KernelSU, Magisk, or APatch. Reboot to load the module. If migrating, disable the old Wireless ADB app's TCP mode and its boot option; a separate app can still enable plaintext ADB independently of this module.
+2. On Android, open **Developer options → Wireless debugging** and approve your trusted Wi-Fi network if prompted. Pair your computer using the pairing code (or Android Studio's QR flow). The pairing port is not the connection port.
+3. Run `adb mdns services` on the computer to look for `_adb-tls-connect._tcp`. After pairing, ADB can auto-connect when discovery works. Otherwise, use `adb connect` with the **IP address & Port** from the main Wireless debugging screen, not the pairing dialog.
 
----
-## Commands  
-```
+## Control
 
-wadbd on <port>              - Enable wireless ADB on the specified port.
+In your module manager's WebUI, use **Wireless debugging (TLS)** and **Enable on Boot**. Or from a root phone shell:
 
-wadbd off                   - Disable wireless ADB.
+| Command | Behavior |
+| --- | --- |
+| `wadbd on` | Requests Android's TLS mode; reports success when Android publishes the active port. |
+| `wadbd off` | Turns off the native Wireless debugging setting without changing USB debugging or independent legacy TCP ADB. |
+| `wadbd status` | Reports the TLS port, any independently configured legacy TCP port, and this module's boot policy. |
+| `wadbd enable-on-boot` | Opts in to requesting TLS mode after Android boots and Wi-Fi is connected. Does not turn on the current session. |
+| `wadbd disable-on-boot` | Stops this module from requesting TLS at the next boot. Use `wadbd off` too if you want to switch off Android Wireless debugging itself. |
 
-wadbd status                - Show the status of wireless ADB.
+**TLS is the only transport this fork opens; boot activation is opt-in**. The boot job waits up to two minutes for boot completion and Wi-Fi, then attempts native activation once and exits. On a new Wi-Fi network, Android can still require approval. If Wi-Fi connects after the wait, use `wadbd on` or the system switch. Pairing records remain managed by Android; no custom port, automatic trust, or key import is provided.
 
-wadbd enable-on-boot <port> - Enable wireless ADB on boot with the specified port.
+## Upgrading and removing
 
-wadbd disable-on-boot       - Disable wireless ADB on boot.
+The original module ID (`wadbd`) is retained, so this replaces an installed upstream module rather than running alongside it. The old generated fixed-port service is replaced by the bundled TLS-only service; **set the boot preference again** after switching. This fork does not use the upstream update feed. Disable the boot preference and run `wadbd off` before uninstalling if you also want Android's Wireless debugging turned off. Uninstall alone does not reset Android's settings or remove pairing records.
 
-wadbd --import-key <path>   - Import an adbkey.pub file to authorize ADB without prompt.
+## Development
 
-wadbd --backup <path>         - Backup authorized adb_keys
+Run `sh tests/test-wadbd.sh` and `node --test tests/test-webui.cjs`. The shell tests exercise the real CLI and boot entrypoint against simulated Android commands. Build an installable module ZIP from a committed tree with `sh scripts/package.sh HEAD <output.zip>`.
 
-wadbd --restore <path>        -restore backed up adb_keys
-
-wadbd --clear-keys            - Revokes all authorized Keys
-```
-- Note: If you don't specify a port, it will use the default port 5555.
-# WebUI
-
-- You Can Also Control This Module Using Kernel Su or Apatch WebUI
-
-<div style="display: flex; justify-content: center; align-items: center;">
-  <img src="https://github.com/rhythmcache/wireless-adb-controller/raw/main/e1.png" alt="WebUI Screenshot" width="45%">
-  <img src="https://github.com/rhythmcache/wireless-adb-controller/raw/main/e2.png" alt="KernelSU Screenshot" width="45%">
-</div>
-
-
-# Terminal Commands
-
-### `wadbd on [port] `
-- Enables Wireless ADB on specified port and displays the necessary commands to connect to your phone wirelessly.
-- default port is 5555 if not specified while running the command
-
-### `wadbd status`  
-- Displays whether Wireless ADB is currently running or not.
-
-### `wadbd off`  
-- Disables Wireless ADB.
-
-### `wadbd enable-on-boot [port]`
-- enables wireless adbd automatically on boot on specified port
-(default 5555 if not specified)
-
-### `wadbd disable-on-boot`
-- Disables wirelss adbd on boot
-
-
-
-# Experimental 👩‍🔬
-⚠️ These Features/Commands are Experimental and are not guaranteed to work on all devices. Use them at your own risk. These features are not available in WebUI and will `never` be added.
-
-#### `wadbd --import-keys <path-to-adbkey.pub>`
-- For some reason , If your device is not prompting to authorize ADB, you can use this command to directly import keys.
-- The adbkey.pub file is typically located at:
-  - Windows: `C:\Users\<username>\.android\adbkey.pub`
-  - Linux: `/home/<username>/.android/adbkey.pub`
-  - Termux: `/data/data/com.termux/files/home/.android/adbkey.pub`
-
-#### `wadbd --backup <path>` / `wadbd --restore <path>`
-- Used to backup or restore authorized keys
-
-#### `wadbd --clear-keys`
-- Revokes all authorized keys
----
-## License
-
-    This Script Is Free Software. You can redistribute it
-    and/or modify it under the terms of the GNU General Public
-    License as published by the Free SoftwareFoundation,either version 3 of the License , or (at your option) 
-    any later version.
-
-    This script is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this script.  If not, see <http://www.gnu.org/licenses/>.
-    
-[![Telegram](https://img.shields.io/badge/Telegram-blue?style=flat-square&logo=telegram)](https://t.me/tr1ple_fault)
+Implementation reference: [AOSP ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md). Original authorship and license are retained; see [LICENSE](LICENSE).

@@ -1,34 +1,26 @@
-name: wadbd-actions
+name: Test and package WADBD TLS
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        
-      - name: Get commit hash
-        run: echo "COMMIT_HASH=$(git rev-parse --short HEAD)" >> $GITHUB_ENV
-        
-      - name: Update module.prop
-        run: |
-          sed -i '/^updateJson=/d' module.prop
-          sed -i "s/^version=.*/version=gh-actions-${COMMIT_HASH}/" module.prop
-          
-      - name: Remove Unnecessary Files
-        run: |
-          rm -rf .github LICENSE README.md changelog.md updateJson
-          
-      - name: Upload Magisk Module Files
-        uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: wadbd-${{ env.COMMIT_HASH }}
-          path: .
+          node-version: 22
+      - run: sh tests/test-wadbd.sh
+      - run: node --test tests/test-webui.cjs
+      - run: sh scripts/package.sh HEAD "$RUNNER_TEMP/wadbd-tls.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wadbd-tls-module
+          path: ${{ runner.temp }}/wadbd-tls.zip
           if-no-files-found: error
-          retention-days: 90

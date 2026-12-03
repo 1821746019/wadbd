@@ -20,21 +20,14 @@ https://t.me/tr1ple_fault
         </div>
         <div id="settingsMenu" class="settings-menu" style="display: none;">
             <button onclick="toggleTheme()">Change Theme</button>
-            <div class="setting-item">
-                <span>Notifications</span>
-                <label class="toggle-switch">
-                    <input type="checkbox" id="notificationToggle">
-                    <span class="toggle-slider"></span>
-                </label>
-            </div>
             <button onclick="toggleInfoDialog()">About</button>
         </div>
         <div id="infoDialog" class="dialog-overlay" style="display: none;">
     <div class="dialog-content">
         <h3>WADBD</h3>
-        <p>WADBD is a simple Magisk module to control the wireless ADB daemon. It allows you to start wireless ADBD in the current session, enable auto-start on boot, set custom ports, and manage ADB keys (backup/restore/import). It also supports KernelSU WebUI.</p>
+        <p>WADBD controls Android's native TLS Wireless debugging. Android assigns the port and manages pairing and network approval. Boot activation is optional.</p>
         <p><strong>Version:</strong> 
-    <span id="wadbdVersion" class="version-value" onclick="openLink('https://github.com/Magisk-Modules-Alt-Repo/wadbd')">Loading...</span>
+    <span id="wadbdVersion" class="version-value" onclick="openLink('https://github.com/1821746019/wadbd')">Loading...</span>
 </p>
 <p class="watermark">WebUI by rhythmcache</p>
         <p>
@@ -73,18 +66,15 @@ https://t.me/tr1ple_fault
                         </label>
                     </div>
                     <div class="setting-item">
-                        <span>Wireless ADB</span>
+                        <span>Wireless debugging (TLS)</span>
                         <label class="toggle-switch">
                             <input type="checkbox" id="wirelessToggle">
                             <span class="toggle-slider"></span>
                         </label>
                     </div>
-                    <div class="port-control">
-                        <input type="number" id="portInput" class="port-input" placeholder="Port (default: 5555)" value="5555">
-                        <button id="changePortBtn" class="action-button">Change Port</button>
-                    </div>
+
                     <div class="setting-item">
-                        <span>Enable on Boot</span>
+                        <span>Enable on Boot (TLS)</span>
                         <label class="toggle-switch">
                             <input type="checkbox" id="bootToggle">
                             <span class="toggle-slider"></span>
@@ -95,10 +85,14 @@ https://t.me/tr1ple_fault
             <div class="card">
                 <h2>Status</h2>
                 <div class="status" id="statusOutput"></div>
+                <p id="operationResult" role="status"></p>
             </div>
             <div class="card">
                 <h2>Connection Guide</h2>
-                <div class="connection-info" id="connectionInfo"></div>
+                <div class="connection-info" id="connectionInfo">
+                    Pair in Android's Developer options → Wireless debugging. Then use
+                    <code>adb mdns services</code> or connect to the IP and port shown in Android.
+                </div>
             </div>
             <div class="card">
                 <h2>Device Information</h2>
