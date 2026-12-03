@@ -35,4 +35,7 @@ ui_print "- Security Patch: $(getprop ro.build.version.security_patch)"
 ui_print "- Checking installation environment..."
 set_perm_recursive "$MODPATH/system" 0 0 0755 0755
 set_perm "$MODPATH/bin/wadbd-relay" 0 0 0755
+if [ -f /data/adb/modules/wadbd/tls-on-boot ]; then
+    (umask 077; : > "$MODPATH/tls-on-boot") || abort "Could not preserve the boot preference."
+fi
 ui_print "- Installation Completed!"

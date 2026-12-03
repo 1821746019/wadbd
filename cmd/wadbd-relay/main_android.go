@@ -10,7 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
+
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -21,10 +21,10 @@ import (
 )
 
 const (
-	fixedPort       = 5555
-	refreshInterval = 2 * time.Second
-	maxClients      = 32
-	socketName      = ".relay.sock"
+	fixedPort = 5555
+
+	maxClients = 32
+	socketName = ".relay.sock"
 )
 
 type route struct {
@@ -39,17 +39,20 @@ type listenerState struct {
 }
 
 func main() {
-	if len(os.Args) != 3 || (os.Args[1] != "serve" && os.Args[1] != "status") {
-		log.Fatal("usage: wadbd-relay {serve|status} MODULE_DIR")
+	if len(os.Args) != 3 || (os.Args[1] != "serve" && os.Args[1] != "status" && os.Args[1] != "wait-boot") {
+		log.Fatal("usage: wadbd-relay {serve|status|wait-boot} MODULE_DIR")
 	}
 	if os.Geteuid() != 0 {
 		log.Fatal("root required")
 	}
 	var err error
-	if os.Args[1] == "serve" {
+	switch os.Args[1] {
+	case "serve":
 		err = serve(os.Args[2])
-	} else {
+	case "status":
 		err = query(os.Args[2])
+	case "wait-boot":
+		err = waitBoot(os.Args[2])
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -111,8 +114,18 @@ func serve(dir string) error {
 	}()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	ticker := time.NewTicker(refreshInterval)
-	defer ticker.Stop()
+	events := newEventSource()
+	if err := watchModule(dir, events.wake, events.fatal); err != nil {
+		return fmt.Errorf("watch module state: %w", err)
+	}
+	if err := watchNetwork(events.wake, events.fatal); err != nil {
+		return fmt.Errorf("watch Wi-Fi addresses: %w", err)
+	}
+	properties := newPropertySource(runtimePropertyNames[:]...)
+	if !properties.secure {
+		return errors.New("native ADB authentication is required")
+	}
+	properties.watch(events.wake)
 	clients := make(chan struct{}, maxClients)
 	var state *listenerState
 	closeListener := func() {
@@ -126,13 +139,16 @@ func serve(dir string) error {
 	}
 	defer closeListener()
 	var previousError string
-	for {
-		next, enabled, err := readRoute(ctx, dir)
+	return reconcileOnEvents(ctx, events.wakeups, func() (bool, error) {
+		if err := events.failure(); err != nil {
+			return false, err
+		}
+		next, enabled, err := readRoute(dir, properties)
 		if err != nil || state != nil && state.route != next {
 			closeListener()
 		}
 		if !enabled {
-			return err
+			return false, err
 		}
 		if err == nil && state == nil {
 			state, err = listen(ctx, next, clients)
@@ -146,42 +162,28 @@ func serve(dir string) error {
 			previousError = err.Error()
 			log.Print(err)
 		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+		return true, nil
+	})
 }
 
-func readRoute(ctx context.Context, dir string) (route, bool, error) {
-	if _, err := os.Stat(filepath.Join(dir, ".relay-enabled")); err != nil {
-		return route{}, false, nil
-	}
+func moduleDisabled(dir string) bool {
 	for _, flag := range []string{"disable", "remove"} {
 		if _, err := os.Stat(filepath.Join(dir, flag)); !errors.Is(err, os.ErrNotExist) {
-			return route{}, false, nil
+			return true
 		}
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	raw, err := exec.CommandContext(queryCtx, "/system/bin/getprop").Output()
-	if err != nil {
-		return route{}, true, err
+	return false
+}
+
+func readRoute(dir string, source *propertySource) (route, bool, error) {
+	if _, err := os.Stat(filepath.Join(dir, ".relay-enabled")); err != nil || moduleDisabled(dir) {
+		return route{}, false, nil
 	}
-	properties := map[string]string{}
-	for _, line := range strings.Split(string(raw), "\n") {
-		key, value, found := strings.Cut(line, "]: [")
-		if found {
-			properties[strings.TrimPrefix(key, "[")] = strings.TrimSuffix(value, "]")
-		}
-	}
+	properties := source.snapshot()
 	if properties["persist.adb.tls_server.enable"] != "1" {
 		return route{}, false, nil
 	}
-	if properties["ro.adb.secure"] != "1" {
-		return route{}, false, errors.New("native ADB authentication is required")
-	}
+
 	legacy := properties["service.adb.tcp.port"]
 	if legacy == "" {
 		legacy = properties["persist.adb.tcp.port"]
@@ -194,25 +196,29 @@ func readRoute(ctx context.Context, dir string) (route, bool, error) {
 	if err != nil || port == 0 || port == fixedPort || properties["init.svc.adbd"] != "running" {
 		return route{}, true, errors.New("no usable native TLS listener yet")
 	}
-	ifaceName := properties["wifi.interface"]
+	addr, err := wifiIPv4(properties["wifi.interface"])
+	return route{wifiAddr: addr, targetPort: uint16(port)}, true, err
+}
+
+func wifiIPv4(ifaceName string) (netip.Addr, error) {
 	if ifaceName == "" {
 		ifaceName = "wlan0"
 	}
 	iface, err := net.InterfaceByName(ifaceName)
 	if err != nil {
-		return route{}, true, err
+		return netip.Addr{}, err
 	}
 	addrs, err := iface.Addrs()
 	if err != nil {
-		return route{}, true, err
+		return netip.Addr{}, err
 	}
 	for _, addr := range addrs {
 		prefix, err := netip.ParsePrefix(addr.String())
 		if err == nil && prefix.Addr().Is4() && prefix.Addr().IsGlobalUnicast() {
-			return route{wifiAddr: prefix.Addr(), targetPort: uint16(port)}, true, nil
+			return prefix.Addr(), nil
 		}
 	}
-	return route{}, true, errors.New("Wi-Fi has no usable IPv4 address")
+	return netip.Addr{}, errors.New("Wi-Fi has no usable IPv4 address")
 }
 
 func listen(ctx context.Context, next route, clients chan struct{}) (*listenerState, error) {

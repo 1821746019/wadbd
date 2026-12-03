@@ -18,16 +18,18 @@ Use **`adb connect PHONE_IP:5555`** with Android's native, authenticated Wireles
 
 ## Start on boot
 
+The resident relay has no periodic timer or `getprop` subprocess. It waits for Android property notifications, Wi-Fi link/address events, and module marker changes. The WebUI updates when opened, when brought back into focus, or after an operation, not on an interval. The one-time enable command still waits briefly for Android's TLS listener and the relay to report ready.
+
 Use WebUI **Enable on Boot (TLS)** or `wadbd enable-on-boot` to opt in. The module waits up to two minutes for boot completion and Wi-Fi, then requests native activation once. Android can still require approval on a new Wi-Fi network. If no native TLS listener starts, the module does not open `5555`; use the system switch and then `wadbd on`. Use `wadbd disable-on-boot` to remove the module's boot preference and `wadbd off` to close its relay and turn off Android Wireless debugging. This does not stop USB ADB or unrelated legacy TCP ADB. Android may remember its own wireless setting independently.
 
 `wadbd status` distinguishes the fixed endpoint, native dynamic port, and any independent legacy port. `relay.log` in the module directory records relay setup errors. This pre-release is scoped to Wi-Fi IPv4; use a router DHCP reservation if you also need the phone IP to stay fixed. Do not forward the port to the public Internet.
 
 ## Upgrading and removing
 
-The original module ID (`wadbd`) is retained. The previous fixed-port plaintext boot script is replaced, so set the boot preference again. This fork does not follow the upstream update feed. Before uninstalling, use `wadbd off` if you also want Android Wireless debugging turned off. The module does not delete pairing records.
+The original module ID (`wadbd`) is retained. Upgrades from this fork preserve the TLS boot preference. The original upstream plaintext boot script is replaced; if upgrading from upstream, set the boot preference again. This fork does not follow the upstream update feed. Before uninstalling, use `wadbd off` if you also want Android Wireless debugging turned off. The module does not delete pairing records.
 
 ## Development
 
-Run `go test ./...`, `sh tests/test-wadbd.sh` and `node --test tests/test-webui.cjs`. The Go tests exercise actual TLS handshakes between separate test endpoints, including a rejected unpaired client and a rejected plaintext ADB response. The shell tests use simulated Android commands. Build the ZIP from a committed tree using Go 1.22+, Python 3, and `sh scripts/package.sh HEAD <output.zip>`.
+Run `go test ./...`, `sh tests/test-wadbd.sh` and `node --test tests/test-webui.cjs`. The Go tests exercise actual TLS handshakes between separate test endpoints, including a rejected unpaired client and a rejected plaintext ADB response. The shell tests use simulated Android commands. Build the ZIP from a committed tree using Go 1.22+, Python 3 and Android NDK r27c: set `ANDROID_NDK_HOME` and run `sh scripts/package.sh HEAD <output.zip>`. CGO is used only to call Android's native property interface; the relay does not terminate TLS.
 
 References: [AOSP ADB Wi-Fi architecture](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md), [upstream Wireless ADB Controller](https://github.com/Magisk-Modules-Alt-Repo/wadbd). Original authorship and license are retained; see [LICENSE](LICENSE).

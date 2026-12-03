@@ -23,7 +23,9 @@ jobs:
       - run: sh tests/test-wadbd.sh
       - run: node --test tests/test-webui.cjs
       - run: go test -race ./...
-      - run: sh scripts/package.sh HEAD "$RUNNER_TEMP/wadbd-tls.zip"
+      - run: |
+          sdkmanager 'ndk;27.2.12479018'
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" sh scripts/package.sh HEAD "$RUNNER_TEMP/wadbd-tls.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: wadbd-tls-module

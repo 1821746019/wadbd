@@ -23,7 +23,7 @@ function createWebUI(commandResults) {
             return elements.get(id);
         }
     };
-    const window = {};
+    const window = { addEventListener() {} };
     const context = vm.createContext({
         document, window, URLSearchParams, console,
         localStorage: { getItem: () => null },

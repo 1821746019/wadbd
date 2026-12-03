@@ -1,3 +1,8 @@
+# v5.2.0-tls.1
+
+- Remove recurring relay and WebUI polling. Wait for native Android property, Wi-Fi and module-state events.
+- Replace the boot readiness polling loop with an event-driven, time-bounded wait. Preserve the TLS boot preference on upgrade.
+
 # v5.1.0-tls.1
 
 - Provide a fixed Wi-Fi IPv4 entrypoint at port 5555 on ARM64. Android still terminates TLS and authenticates the host.

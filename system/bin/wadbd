@@ -127,17 +127,11 @@ enable_fixed_tls() {
 
 run_on_boot() {
     require_secure_adb
-    # Do not launch the relay until Android and Wi-Fi are ready.
-    remaining=60
-    while [ "$remaining" -gt 0 ] && [ -f "$BOOT_FLAG" ] && [ ! -e "$MODULE_DIR/disable" ] && [ ! -e "$MODULE_DIR/remove" ]; do
-        if [ "$(getprop sys.boot_completed)" = 1 ] && wifi_connected; then
-            enable_fixed_tls
-            return
-        fi
-        sleep 2
-        remaining=$((remaining - 1))
-    done
-    printf 'Skipped TLS boot activation: boot policy disabled or Wi-Fi unavailable.\n'
+    if ! "$RELAY" wait-boot "$MODULE_DIR"; then
+        printf 'Skipped TLS boot activation: boot policy disabled or Wi-Fi unavailable.\n'
+        return
+    fi
+    enable_fixed_tls
 }
 
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage

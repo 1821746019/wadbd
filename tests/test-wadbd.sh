@@ -60,6 +60,10 @@ assert_equal() {
 mkdir -p "$WADBD_MODULE_DIR/bin"
 cat > "$WADBD_MODULE_DIR/bin/wadbd-relay" <<'RELAY'
 #!/bin/sh
+if [ "$1" = wait-boot ]; then
+    [ "${TEST_BOOT_COMPLETE:-1}" = 1 ]
+    exit $?
+fi
 [ "$1" = status ] && [ "${TEST_RELAY_READY:-0}" = 1 ] || exit 1
 printf '192.168.1.8:5555\n'
 RELAY
